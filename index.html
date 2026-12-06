@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbf8f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12110e" media="(prefers-color-scheme: dark)">
+<title>Apis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Apis: alarm + sleep log for a DIY band. Reads like an instrument panel, not a landing page:
+   paper/ink grounds, hairline rules, mono numerals, honey only where it means something (the window, the buzz, the action). */
+:root{
+  --bg:#fbf8f1;--ink:#1d1a14;--soft:#6b6455;--rule:#e2dbcc;--field:#f3eee3;
+  --honey:#e2a600;--honey-ink:#1c1400;--honey-text:#8a6200;--wash:rgba(226,166,0,.18);
+  --awake:#d4553d;--rem:#8a63d8;--light:#3f93d6;--deep:#1f47a8;--ok:#2f9a5c;--bad:#c0412b;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme=light]){
+    --bg:#12110e;--ink:#efe9dc;--soft:#9a917f;--rule:#2b2821;--field:#1b1915;
+    --honey:#f5b700;--honey-ink:#1c1400;--honey-text:#f5b700;--wash:rgba(245,183,0,.16);
+    --awake:#e5674f;--rem:#a98bf0;--light:#6fb3e8;--deep:#3d6ce0;--ok:#5cc285;--bad:#ef6f5e;
+    color-scheme:dark;
+  }
+}
+:root[data-theme=dark]{
+  --bg:#12110e;--ink:#efe9dc;--soft:#9a917f;--rule:#2b2821;--field:#1b1915;
+  --honey:#f5b700;--honey-ink:#1c1400;--honey-text:#f5b700;--wash:rgba(245,183,0,.16);
+  --awake:#e5674f;--rem:#a98bf0;--light:#6fb3e8;--deep:#3d6ce0;--ok:#5cc285;--bad:#ef6f5e;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.wrap{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 14px) max(18px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 28px) max(18px,env(safe-area-inset-left,0px))}
+.top{display:flex;align-items:center;gap:14px;padding-bottom:12px;border-bottom:1px solid var(--rule)}
+.mark{display:flex;align-items:center;gap:8px;font-weight:600;font-size:18px;letter-spacing:.01em;margin-right:auto}
+.mark svg{width:20px;height:20px}
+.conn{display:flex;align-items:center;gap:7px;font-size:14px;color:var(--soft)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--rule);box-shadow:inset 0 0 0 1px var(--soft)}
+.dot.on{background:var(--ok);box-shadow:none}
+.theme{font:500 13px "IBM Plex Mono",monospace;color:var(--soft);background:none;border:1px solid var(--rule);border-radius:4px;padding:4px 8px;min-height:30px;cursor:pointer}
+section{padding:22px 0;border-bottom:1px solid var(--rule)}
+section:last-of-type{border-bottom:0}
+.lbl{display:block;font-size:14px;font-weight:500;color:var(--soft);margin:0}
+input[type=time]{appearance:none;-webkit-appearance:none;display:block;background:transparent;border:0;color:var(--ink);
+  font:600 clamp(56px,18vw,84px)/1 "IBM Plex Mono",ui-monospace,monospace;letter-spacing:-.04em;padding:0;margin:4px 0 2px;width:100%;min-height:86px}
+input[type=time]::-webkit-date-and-time-value{text-align:left}
+input[type=time]::-webkit-calendar-picker-indicator{display:none}
+svg.ruler{display:block;width:100%;height:auto;margin:6px 0 14px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+output{font:600 15px "IBM Plex Mono",monospace}
+input[type=range]{width:100%;accent-color:var(--honey);height:30px;margin:4px 0 0}
+.sub{color:var(--soft);font-size:15px;margin:8px 0 0}
+.actions{display:flex;align-items:center;gap:18px;margin-top:20px}
+button.go{font:600 17px "IBM Plex Sans",sans-serif;border:0;border-radius:6px;min-height:52px;padding:0 22px;cursor:pointer;color:var(--honey-ink);background:var(--honey);flex:1}
+button.go:active{filter:brightness(1.08)}
+button.text{font:500 15px "IBM Plex Sans",sans-serif;background:none;border:0;color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--soft);padding:10px 2px;cursor:pointer;min-height:44px}
+button:disabled{opacity:.5}
+.msg{min-height:22px;color:var(--soft);font-size:15px;margin-top:12px}
+.msg.err{color:var(--bad)}
+.msg.good{color:var(--ok)}
+.prog{height:3px;background:var(--rule);overflow:hidden;margin-top:14px}
+.prog i{display:block;height:100%;width:0;background:var(--honey);transition:width .2s}
+.band{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:8px 16px;margin-top:10px}
+.band div{display:flex;flex-direction:column;gap:2px}
+.band b{font:600 22px/1.2 "IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+.band span{font-size:13px;color:var(--soft)}
+.cells{display:flex;gap:3px;margin-top:4px}
+.cells i{width:14px;height:6px;background:var(--rule)}
+.cells i.on{background:var(--honey)}
+.note{font-size:13px;color:var(--soft);margin:12px 0 0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+h2{font-size:17px;font-weight:600;margin:0}
+select{font:500 14px "IBM Plex Mono",monospace;background:var(--field);color:var(--ink);border:1px solid var(--rule);border-radius:4px;padding:7px 8px;max-width:60%}
+svg.tl{width:100%;height:auto;display:block;margin-top:14px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--soft);margin-top:8px}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:2px}
+.caption{font-size:15px;margin:14px 0 0}
+.caption b{font-family:"IBM Plex Mono",monospace;font-weight:600}
+footer{font-size:13px;color:var(--soft);padding-top:16px}
+footer a{color:var(--soft)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="mark"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5l7.4 4.25v8.5L10 18.5l-7.4-4.25v-8.5z" fill="var(--honey)"/><path d="M6.6 8.6h6.8M6.6 11.4h6.8" stroke="var(--honey-ink)" stroke-width="1.5" stroke-linecap="round"/></svg>apis</div>
+    <div class="conn"><span class="dot" id="connDot"></span><span id="connText">Not connected</span></div>
+    <button class="theme" id="themeBtn" type="button" aria-label="Switch light or dark mode">auto</button>
+  </header>
+
+  <section id="alarmCard">
+    <label class="lbl" for="wakeTime">Wake me by</label>
+    <input type="time" id="wakeTime" value="07:00">
+    <svg class="ruler" id="ruler" viewBox="0 0 520 48" role="img" aria-label="Wake window on the hour before your alarm"></svg>
+    <div class="row"><span class="lbl">Window</span><output id="winVal" for="win">30 min</output></div>
+    <input type="range" id="win" min="10" max="60" step="5" value="30" aria-label="Wake window in minutes">
+    <p class="sub" id="windowText"></p>
+    <div class="actions">
+      <button class="go" id="setBtn" type="button">Sync &amp; set alarm</button>
+      <button class="text" id="cancelBtn" type="button">Cancel alarm</button>
+    </div>
+    <div class="prog" id="prog" hidden><i id="progBar"></i></div>
+    <div class="msg" id="msg" role="status"></div>
+  </section>
+
+  <section id="bandCard" hidden>
+    <h2>Band</h2>
+    <div class="band">
+      <div><b id="sBatt">–</b><span>Battery</span><div class="cells" id="sBattBars"><i></i><i></i><i></i><i></i></div></div>
+      <div><b id="sState">–</b><span>Status</span></div>
+      <div><b id="sNights">–</b><span>Nights stored</span></div>
+    </div>
+    <p class="note" id="sSensors"></p>
+  </section>
+
+  <section id="nightCard" hidden>
+    <div class="head"><h2>Last night</h2><select id="nightSel" aria-label="Choose a night"></select></div>
+    <svg class="tl" id="tl" viewBox="0 0 520 206" role="img" aria-label="Sleep stage timeline"></svg>
+    <div class="legend">
+      <span><i style="background:var(--awake)"></i>Awake</span><span><i style="background:var(--rem)"></i>REM</span>
+      <span><i style="background:var(--light)"></i>Light</span><span><i style="background:var(--deep)"></i>Deep</span>
+      <span><i style="background:var(--wash);box-shadow:inset 0 0 0 1px var(--honey)"></i>Window</span>
+    </div>
+    <p class="caption" id="caption"></p>
+    <button class="text" id="exportBtn" type="button">Export all nights (JSON)</button>
+  </section>
+
+  <footer>
+    <p id="noBt" hidden>This browser can’t use Bluetooth. On iPhone, open this page in Bluefy.</p>
+    <p><a href="#demo" id="demoLink">Show a sample night</a></p>
+  </footer>
+</div>
+
+<script>
+
+'use strict';
+// ---------------------------------------------------------------- light / dark
+(function theme() {
+  const order = ['auto', 'light', 'dark'];
+  let mode = 'auto';
+  try { mode = localStorage.getItem('apis.theme') || 'auto'; } catch (e) {}
+  const apply = (redraw) => {
+    if (mode === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', mode);
+    document.getElementById('themeBtn').textContent = mode;
+    if (redraw) { drawRuler(); if (window.__night) drawNight(window.__night); }
+  };
+  document.getElementById('themeBtn').addEventListener('click', () => {
+    mode = order[(order.indexOf(mode) + 1) % 3];
+    try { localStorage.setItem('apis.theme', mode); } catch (e) {}
+    apply(true);
+  });
+  apply(false);
+})();
+// ---------------------------------------------------------------- constants (match the band firmware)
+const U = n => `a915000${n}-b4e5-4c3a-9f11-5e0a1a2b3c4d`;
+const SVC = U(1), CH_ALARM = U(2), CH_STATUS = U(3), CH_CTRL = U(4), CH_DATA = U(5);
+const STAGE = {1:'awake',2:'light',3:'deep',4:'rem'};
+const WAKE_REASON = {1:'in light sleep',2:'at your alarm time (no light sleep in the window)'};
+const OFF_REASON = {1:'at the dock',2:'by plugging it in',3:'after 20 minutes (gave up)',4:'cancelled'};
+
+const $ = id => document.getElementById(id);
+function el(tag, attrs, text) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+const store = {get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},
+               set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+// ---------------------------------------------------------------- alarm form
+const fmtTime = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+function nextWake() {
+  const [h, m] = $('wakeTime').value.split(':').map(Number);
+  const now = new Date(), t = new Date(now);
+  t.setHours(h, m, 0, 0);
+  if (t - now < 10 * 60 * 1000) t.setDate(t.getDate() + 1);   // already passed (or <10 min away): tomorrow
+  return t;
+}
+function updateWindowText() {
+  const w = +$('win').value, t = nextWake(), s = new Date(t - w * 60000);
+  $('winVal').textContent = w + ' min';
+  const day = t.getDate() === new Date().getDate() ? 'today' : 'tomorrow';
+  $('windowText').textContent = `Buzzes between ${fmtTime(s)} and ${fmtTime(t)} ${day}, as soon as you’re in light sleep. ${fmtTime(t)} at the latest.`;
+  drawRuler();
+}
+// the hour before the alarm, ticked every 5 min, with the window filled in
+function drawRuler() {
+  const svg = $('ruler'); if (!svg) return; svg.textContent = '';
+  const w = +$('win').value, t = nextWake(), X0 = 6, X1 = 514, x = m => X0 + (m / 60) * (X1 - X0);
+  svg.appendChild(el('rect', {x: x(60 - w), y: 4, width: x(60) - x(60 - w), height: 20, style: 'fill:var(--wash)'}));
+  svg.appendChild(el('line', {x1: X0, x2: X1, y1: 24, y2: 24, style: 'stroke:var(--soft)', 'stroke-width': 1}));
+  for (let m = 0; m <= 60; m += 5) {
+    const major = m % 15 === 0;
+    svg.appendChild(el('line', {x1: x(m), x2: x(m), y1: major ? 14 : 19, y2: 24, style: 'stroke:var(--soft)', 'stroke-width': 1}));
+    if (major) {
+      const d = new Date(t - (60 - m) * 60000);
+      svg.appendChild(el('text', {x: x(m), y: 42, 'text-anchor': m === 0 ? 'start' : m === 60 ? 'end' : 'middle', style: 'fill:var(--soft)', 'font-size': 12, 'font-family': 'IBM Plex Mono,monospace'}, fmtTime(d).replace(/ ?[AP]M/, '')));
+    }
+  }
+  svg.appendChild(el('rect', {x: x(60) - 2, y: 2, width: 3, height: 24, style: 'fill:var(--honey)'}));
+}
+$('wakeTime').value = store.get('apis.time', '07:00');
+$('win').value = store.get('apis.window', 30);
+$('wakeTime').addEventListener('input', () => { store.set('apis.time', $('wakeTime').value); updateWindowText(); });
+$('win').addEventListener('input', () => { store.set('apis.window', +$('win').value); updateWindowText(); });
+updateWindowText();
+
+function say(text, kind) { const m = $('msg'); m.textContent = text; m.className = 'msg' + (kind ? ' ' + kind : ''); }
+function progress(f) { $('prog').hidden = f === null; if (f !== null) $('progBar').style.width = Math.round(f * 100) + '%'; }
+
+// ---------------------------------------------------------------- local storage of nights (IndexedDB)
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('apis', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('nights', {keyPath: 'startUnix'});
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function dbAll() {
+  try { const d = await db(); return await new Promise((res, rej) => { const q = d.transaction('nights').objectStore('nights').getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+  catch (e) { return []; }
+}
+async function dbPut(rec) {
+  try { const d = await db(); await new Promise((res, rej) => { const t = d.transaction('nights', 'readwrite'); t.objectStore('nights').put(rec); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
+  catch (e) { console.warn('could not save night', e); }
+}
+
+// ---------------------------------------------------------------- night blob parsing
+function parseNight(buf) {
+  const v = new DataView(buf);
+  const h = {
+    magic: v.getUint32(0, true), version: v.getUint8(4), slot: v.getUint8(5), windowMin: v.getUint8(6),
+    wakeReason: v.getUint8(7), offReason: v.getUint8(8), battStart: v.getUint8(9), battEnd: v.getUint8(10), finished: v.getUint8(11),
+    startUnix: v.getUint32(12, true), latestWakeUnix: v.getUint32(16, true), alarmUnix: v.getUint32(20, true), offUnix: v.getUint32(24, true),
+    minutes: v.getUint16(28, true), ibiCount: v.getUint32(32, true)
+  };
+  const mins = [];
+  for (let i = 0; i < h.minutes && 64 + i * 8 + 8 <= buf.byteLength; i++) {
+    const o = 64 + i * 8;
+    mins.push({stage: v.getUint8(o), hr: v.getUint8(o + 1), rmssd: v.getUint8(o + 2), beats: v.getUint8(o + 3),
+               activity: v.getUint16(o + 4, true), flags: v.getUint8(o + 6), baseHr: v.getUint8(o + 7)});
+  }
+  const ibis = [], io = 64 + h.minutes * 8;
+  for (let i = 0; i < h.ibiCount && io + i * 2 + 2 <= buf.byteLength; i++) ibis.push(v.getUint16(io + i * 2, true));
+  return {h, mins, ibis};
+}
+
+// ---------------------------------------------------------------- Bluetooth
+let dev = null, chars = {}, dataHandler = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function setConn(on, text) { $('connDot').classList.toggle('on', on); $('connText').textContent = text || (on ? 'Connected' : 'Not connected'); }
+
+async function connect() {
+  if (!navigator.bluetooth) throw new Error('No Bluetooth here. Open this page in the Bluefy app.');
+  if (!dev) {
+    dev = await navigator.bluetooth.requestDevice({filters: [{services: [SVC]}]});
+    dev.addEventListener('gattserverdisconnected', () => { setConn(false); chars = {}; });
+  }
+  setConn(false, 'Connecting…');
+  const gatt = dev.gatt.connected ? dev.gatt : await dev.gatt.connect();
+  const svc = await gatt.getPrimaryService(SVC);
+  for (const [k, u] of [['alarm', CH_ALARM], ['status', CH_STATUS], ['ctrl', CH_CTRL], ['data', CH_DATA]]) chars[k] = await svc.getCharacteristic(u);
+  chars.data.addEventListener('characteristicvaluechanged', e => dataHandler && dataHandler(e.target.value));
+  chars.status.addEventListener('characteristicvaluechanged', e => showStatus(e.target.value));
+  await chars.data.startNotifications();
+  await chars.status.startNotifications();
+  showStatus(await chars.status.readValue());
+  setConn(true, dev.name || 'Apis');
+}
+async function write(ch, bytes) {
+  const c = chars[ch];
+  if (c.writeValueWithResponse) await c.writeValueWithResponse(bytes); else await c.writeValue(bytes);
+}
+
+let lastStatus = null;
+function showStatus(v) {
+  if (!v || v.byteLength < 16) return;
+  const s = {state: v.getUint8(0), batt: v.getUint8(1), mv: v.getUint16(2, true), now: v.getUint32(4, true), wake: v.getUint32(8, true),
+             win: v.getUint8(12), nights: v.getUint8(13), flags: v.getUint8(14)};
+  lastStatus = s;
+  $('bandCard').hidden = false;
+  $('sBatt').textContent = s.batt + '%';
+  const n = s.batt >= 76 ? 4 : s.batt >= 51 ? 3 : s.batt >= 26 ? 2 : s.batt >= 6 ? 1 : 0;
+  [...$('sBattBars').children].forEach((el, i) => el.classList.toggle('on', i < n));
+  $('sState').textContent = (s.flags & 1) ? ((s.flags & 2) ? 'Charging' : 'Charged') : ['Ready', 'Armed', 'Alarm'][s.state] || '–';
+  $('sNights').textContent = s.nights;
+  const bad = [['motion', 8], ['heart rate', 16], ['storage', 32]].filter(([, b]) => !(s.flags & b)).map(([n]) => n);
+  $('sSensors').textContent = bad.length ? `Not responding: ${bad.join(', ')}. Check the wiring.` : `${(s.mv / 1000).toFixed(2)} V · all sensors OK`;
+}
+
+// list nights stored on the band
+function listNights() {
+  return new Promise(async (res, rej) => {
+    const out = []; const to = setTimeout(() => { dataHandler = null; rej(new Error('Band did not answer the night list.')); }, 6000);
+    dataHandler = v => {
+      const t = v.getUint8(0);
+      if (t === 0x10) out.push({slot: v.getUint8(1), startUnix: v.getUint32(2, true), minutes: v.getUint16(10, true), ibis: v.getUint32(12, true), finished: v.getUint8(16)});
+      if (t === 0x11) { clearTimeout(to); dataHandler = null; res(out); }
+    };
+    try { await write('ctrl', new Uint8Array([0x01])); } catch (e) { clearTimeout(to); rej(e); }
+  });
+}
+// download one night as a blob
+function fetchNight(entry, onProg) {
+  const slot = entry.slot, total = 64 + entry.minutes * 8 + entry.ibis * 2;
+  return new Promise(async (res, rej) => {
+    const buf = new Uint8Array(total); let got = 0, timer;
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => { dataHandler = null; rej(new Error('Download stalled.')); }, 8000); };
+    dataHandler = v => {
+      const t = v.getUint8(0);
+      if (t === 0x20 && v.getUint8(1) === slot) {
+        const off = v.getUint32(2, true), part = new Uint8Array(v.buffer, v.byteOffset + 6, v.byteLength - 6);
+        if (off + part.length <= buf.length) buf.set(part, off);
+        got += part.length; onProg && onProg(Math.min(1, got / total)); arm();
+      }
+      if (t === 0x2F && v.getUint8(1) === slot) { clearTimeout(timer); dataHandler = null; res(buf.buffer); }
+    };
+    arm();
+    try { await write('ctrl', new Uint8Array([0x02, slot])); } catch (e) { clearTimeout(timer); rej(e); }
+  });
+}
+
+async function syncNights() {
+  const have = new Set((await dbAll()).map(n => n.startUnix));
+  const list = (await listNights()).filter(n => n.finished && !have.has(n.startUnix)).sort((a, b) => a.startUnix - b.startUnix);
+  for (let i = 0; i < list.length; i++) {
+    say(`Downloading night ${i + 1} of ${list.length}…`);
+    const buf = await fetchNight(list[i], f => progress((i + f) / list.length));
+    const p = parseNight(buf);
+    if (p.h.magic === 0x53495041) await dbPut({startUnix: p.h.startUnix, blob: buf});
+  }
+  progress(null);
+  return list.length;
+}
+
+$('setBtn').addEventListener('click', async () => {
+  const btn = $('setBtn'); btn.disabled = true;
+  try {
+    say('Connecting to your band…');
+    await connect();
+    if (lastStatus && lastStatus.state === 2) { say('The band is buzzing right now. Tap it on the dock first.', 'err'); return; }
+    // while armed the band can't send old nights (it's recording); just change the alarm
+    const n = lastStatus && lastStatus.state === 1 ? 0 : await syncNights();
+    await renderNights();
+    const wake = nextWake(), win = +$('win').value;
+    const b = new DataView(new ArrayBuffer(9));
+    b.setUint32(0, Math.floor(Date.now() / 1000), true); b.setUint32(4, Math.floor(wake / 1000), true); b.setUint8(8, win);
+    await write('alarm', new Uint8Array(b.buffer));
+    await sleep(600);
+    const st = await chars.status.readValue(); showStatus(st);
+    if (lastStatus.state === 1) say(`Set. Window ${fmtTime(new Date(wake - win * 60000))} – ${fmtTime(wake)}${n ? ` · saved ${n} night${n > 1 ? 's' : ''}` : ''}. `, 'good');
+    else say('The band didn’t confirm the alarm. Try again.', 'err');
+  } catch (e) {
+    btErr(e);
+  } finally { btn.disabled = false; }
+});
+
+function btErr(e) {
+  progress(null);
+  if (e && e.name === 'NotFoundError') say('Band not found. If an alarm is set, double-tap the band first (Bluetooth comes on for 2 minutes), then try again.', 'err');
+  else say(e.message || String(e), 'err');
+}
+
+$('cancelBtn').addEventListener('click', async () => {
+  const btn = $('cancelBtn'); btn.disabled = true;
+  try {
+    say('Connecting to your band…');
+    await connect();
+    if (lastStatus.state === 2) { say('The alarm is already going off. Tap the band on the dock to stop it.', 'err'); return; }
+    if (lastStatus.state !== 1) { say('No alarm is set.', 'good'); return; }
+    const b = new DataView(new ArrayBuffer(9));
+    b.setUint32(0, Math.floor(Date.now() / 1000), true);   // wake time 0 = cancel
+    await write('alarm', new Uint8Array(b.buffer));
+    await sleep(600);
+    showStatus(await chars.status.readValue());
+    if (lastStatus.state === 0) { say('Alarm cancelled. Tonight’s data so far is saved on the band.', 'good'); syncNights().then(renderNights).catch(() => {}); }
+    else say('The band didn’t confirm. Try again.', 'err');
+  } catch (e) { btErr(e); } finally { btn.disabled = false; }
+});
+
+// ---------------------------------------------------------------- timeline
+let nights = [];
+const ROW = {1: 0, 4: 1, 2: 2, 3: 3};          // awake top, then REM, light, deep
+const COL = {1: 'var(--awake)', 4: 'var(--rem)', 2: 'var(--light)', 3: 'var(--deep)'};   // used as style fills
+const LAB = ['Awake', 'REM', 'Light', 'Deep'];
+function drawNight(n) {
+  window.__night = n;
+  const svg = $('tl'); svg.textContent = '';
+  const {h, mins} = n; if (!mins.length) { $('caption').textContent = 'No minutes recorded this night.'; return; }
+  const X0 = 50, X1 = 510, Y0 = 8, RH = 38, W = X1 - X0, M = mins.length;
+  const x = i => X0 + (i / M) * W;
+  // wake window band
+  const ws = h.latestWakeUnix - h.windowMin * 60;
+  const wi = Math.max(0, (ws - h.startUnix) / 60), we = Math.min(M, (h.latestWakeUnix - h.startUnix) / 60);
+  if (we > 0 && wi < M) svg.appendChild(el('rect', {x: x(wi), y: Y0 - 4, width: Math.max(2, x(we) - x(wi)), height: RH * 4 + 8, style: 'fill:var(--wash)'}));
+  // rows
+  LAB.forEach((l, r) => {
+    svg.appendChild(el('line', {x1: X0, x2: X1, y1: Y0 + r * RH + RH / 2, y2: Y0 + r * RH + RH / 2, style: 'stroke:var(--rule)', 'stroke-width': 1}));
+    svg.appendChild(el('text', {x: X0 - 8, y: Y0 + r * RH + RH / 2 + 4, 'text-anchor': 'end', style: 'fill:var(--soft)', 'font-size': 12, 'font-family': 'IBM Plex Sans,sans-serif'}, l));
+  });
+  // stage blocks + connecting steps
+  let i = 0, prevRow = null, path = '';
+  while (i < M) {
+    const s = mins[i].stage; let j = i; while (j < M && mins[j].stage === s) j++;
+    if (ROW[s] !== undefined) {
+      const r = ROW[s], y = Y0 + r * RH + 7;
+      svg.appendChild(el('rect', {x: x(i), y, width: Math.max(1.5, x(j) - x(i)), height: RH - 14, style: 'fill:' + COL[s], rx: 2}));
+      if (prevRow !== null) path += `M${x(i)} ${Y0 + prevRow * RH + RH / 2}V${Y0 + r * RH + RH / 2}`;
+      prevRow = r;
+    }
+    i = j;
+  }
+  if (path) svg.insertBefore(el('path', {d: path, style: 'stroke:var(--soft);opacity:.45', 'stroke-width': 1, fill: 'none'}), svg.firstChild.nextSibling);
+  // buzz marker
+  if (h.alarmUnix) {
+    const bx = x((h.alarmUnix - h.startUnix) / 60);
+    svg.appendChild(el('line', {x1: bx, x2: bx, y1: Y0 - 4, y2: Y0 + RH * 4 + 4, style: 'stroke:var(--honey)', 'stroke-width': 2}));
+    svg.appendChild(el('circle', {cx: bx, cy: Y0 - 2, r: 4, style: 'fill:var(--honey)'}));
+  }
+  // time axis
+  const t0 = new Date(h.startUnix * 1000), yA = Y0 + RH * 4 + 22;
+  const firstHour = new Date(t0); firstHour.setMinutes(60, 0, 0);
+  for (let t = firstHour; (t - t0) / 60000 < M; t = new Date(t.getTime() + 3600000)) {
+    const xi = x((t - t0) / 60000);
+    if (xi > X1 - 10) break;
+    svg.appendChild(el('text', {x: xi, y: yA, 'text-anchor': 'middle', style: 'fill:var(--soft)', 'font-size': 11, 'font-family': 'IBM Plex Mono,monospace'}, t.toLocaleTimeString([], {hour: 'numeric'})));
+  }
+  // caption
+  const asleep = mins.findIndex(m => m.stage === 3 || (m.stage === 2 && m.activity < 150));
+  const tStart = new Date((h.startUnix + Math.max(0, asleep) * 60) * 1000);
+  let cap = `Asleep ~<b>${fmtTime(tStart)}</b>`;
+  if (h.alarmUnix) {
+    const early = Math.round((h.latestWakeUnix - h.alarmUnix) / 60);
+    cap += ` · buzzed <b>${fmtTime(new Date(h.alarmUnix * 1000))}</b> ${WAKE_REASON[h.wakeReason] || ''}${h.wakeReason === 1 && early > 0 ? ` (${early} min early)` : ''}`;
+  }
+  if (h.offUnix && h.offReason) cap += ` · turned off ${OFF_REASON[h.offReason] || ''} at ${fmtTime(new Date(h.offUnix * 1000))}`;
+  $('caption').innerHTML = cap;
+}
+async function renderNights(extra) {
+  nights = (await dbAll()).map(r => ({...parseNight(r.blob), raw: r.blob}));
+  if (extra) nights.push(extra);
+  nights.sort((a, b) => b.h.startUnix - a.h.startUnix);
+  if (!nights.length) { $('nightCard').hidden = true; return; }
+  $('nightCard').hidden = false;
+  const sel = $('nightSel'); sel.textContent = '';
+  nights.forEach((n, i) => { const o = document.createElement('option'); o.value = i;
+    o.textContent = new Date(n.h.startUnix * 1000).toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric'}) + (n.demo ? ' (sample)' : '');
+    sel.appendChild(o); });
+  drawNight(nights[0]);
+}
+$('nightSel').addEventListener('change', e => drawNight(nights[+e.target.value]));
+
+$('exportBtn').addEventListener('click', () => {
+  const out = nights.filter(n => !n.demo).map(n => ({header: n.h, minutes: n.mins, beatIntervalsMs: n.ibis}));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out)], {type: 'application/json'}));
+  a.download = `apis-nights-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+});
+
+// ---------------------------------------------------------------- sample night (preview without the band)
+function sampleNight() {
+  const M = 452, start = Math.floor(new Date().setHours(-1, 18, 0, 0) / 1000);
+  const latest = start + 460 * 60, buf = new ArrayBuffer(64 + M * 8), v = new DataView(buf);
+  v.setUint32(0, 0x53495041, true); v.setUint8(6, 30); v.setUint8(7, 1); v.setUint8(8, 1); v.setUint8(11, 1);
+  v.setUint32(12, start, true); v.setUint32(16, latest, true); v.setUint32(20, start + M * 60, true); v.setUint32(24, start + (M + 3) * 60, true);
+  v.setUint16(28, M, true);
+  for (let i = 0; i < M; i++) {
+    const ph = i % 95; let s = i < 14 ? (i < 6 ? 1 : 2) : ph < 20 ? 2 : ph < (i < 200 ? 62 : 45) ? 3 : ph < 72 ? 2 : 4;
+    if (i > 430 && ph >= 72) s = 2; if (i === 150 || i === 151 || i === 300) s = 1;
+    const o = 64 + i * 8; v.setUint8(o, s); v.setUint8(o + 1, {1: 68, 2: 56, 3: 51, 4: 60}[s]); v.setUint16(o + 4, s === 1 ? 4000 : s === 2 ? 120 : 20, true);
+  }
+  const n = parseNight(buf); n.demo = true; return n;
+}
+$('demoLink').addEventListener('click', e => { e.preventDefault(); renderNights(sampleNight()); $('nightCard').scrollIntoView({behavior: 'smooth'}); });
+
+if (!navigator.bluetooth) $('noBt').hidden = false;
+renderNights(location.hash === '#demo' ? sampleNight() : null);
+</script>
+</body>
+</html>
